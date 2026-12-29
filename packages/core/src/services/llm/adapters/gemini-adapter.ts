@@ -732,47 +732,28 @@ export class GeminiAdapter extends AbstractTextProviderAdapter {
   }
 
   private extractResponsePayload(response: any, modelId: string): LLMResponse {
-    let textContent = ''
-    let reasoning: string | undefined
     const usage = normalizeGeminiUsage(response?.usageMetadata)
     const parts = response.candidates?.[0]?.content?.parts
+    const contentParts: string[] = []
+    const reasoningParts: string[] = []
 
     if (Array.isArray(parts)) {
-      const contentParts: string[] = []
-      const reasoningParts: string[] = []
-
       for (const part of parts) {
         if ((part as any).text) {
-          const text = (part as any).text
-          if ((part as any).thought) {
-            reasoningParts.push(text)
-          } else {
-            contentParts.push(text)
-          }
+          ;((part as any).thought ? reasoningParts : contentParts).push((part as any).text)
         }
       }
-
-      textContent = contentParts.join('')
-      if (reasoningParts.length > 0) {
-        reasoning = reasoningParts.join('')
-      }
     }
 
-    // 优先使用新版 SDK 推荐的 response.text 属性
-    if ((response as any).text) {
-      textContent = (response as any).text
-    } else if (!textContent && response.candidates?.[0]?.content) {
-      const content = response.candidates[0].content
-      if (typeof content === 'string') {
-        textContent = content
-      } else if ((content as any).text) {
-        textContent = (content as any).text
-      }
-    }
+    const content = response.candidates?.[0]?.content
+    const textContent =
+      (response as any).text ||
+      contentParts.join('') ||
+      (typeof content === 'string' ? content : (content as any)?.text || '')
 
     return {
       content: textContent,
-      reasoning,
+      reasoning: reasoningParts.length > 0 ? reasoningParts.join('') : undefined,
       metadata: {
         model: modelId,
         finishReason: response.candidates?.[0]?.finishReason,
